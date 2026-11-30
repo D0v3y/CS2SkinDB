@@ -448,7 +448,8 @@ button.card:disabled:hover { transform: none; box-shadow: none; }
 }
 .lslot-info:hover { color: var(--text); border-color: var(--border-strong); }
 .picker-tools { display: grid; gap: 10px; padding: 12px 20px; border-bottom: 1px solid var(--border); }
-.picker-filter { display: flex; gap: 8px; }
+.picker-filter { display: flex; align-items: center; gap: 8px; }
+.picker-filter .seg { flex: none; }
 .picker-filter input { flex: 1 1 auto; min-width: 0; }
 .picker-filter select { flex: 0 1 200px; }
 .picker-grid { padding: 16px 20px 24px; }
@@ -501,6 +502,8 @@ button.card:disabled:hover { transform: none; box-shadow: none; }
   .picker-tools { padding: 10px 16px; }
   .picker-filter { flex-wrap: wrap; }
   .picker-filter select, .picker-filter .btn { flex: 1 1 100%; justify-content: center; }
+  .picker-filter .seg { flex: 1 1 100%; }
+  .picker-filter .seg button { flex: 1; }
   .picker-grid { padding: 12px 16px 20px; }
   .d-media img { max-height: 240px; }
   .search kbd { display: none; }

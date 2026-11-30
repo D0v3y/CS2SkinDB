@@ -47,7 +47,7 @@ The **Loadouts** tab lets you plan your in-game loadout. Each side (CT and T) ha
 - **Side-specific weapons:** each column only offers weapons that side can buy (e.g. AK-47, MAC-10 and Sawed-Off on T; M4s, MP9 and MAG-7 on CT).
 - **One slot per weapon:** a weapon fits in one slot at a time. Picking a weapon that's already in another slot swaps the two.
 
-New loadouts start empty. To fill a slot, click it, pick a weapon, then pick a skin, or choose **Default finish** for no skin.
+New loadouts start empty. To fill a slot, click it, pick a weapon, then pick a skin, or choose **Default finish** for no skin. The skin list can be filtered by name and, for weapons with both kinds, by CS2 or legacy CS:GO model.
 
 - **Add while browsing:** every skin's detail view has an **Add to loadout** section with one button per side the skin can be used on. It says where the skin will go: an existing slot, the next free slot, or replacing the starter pistol. It also warns when a column is full.
 - **Copy shared to CT/T** copies the knife, gloves and Zeus, plus any weapons both sides can use, into the other side.

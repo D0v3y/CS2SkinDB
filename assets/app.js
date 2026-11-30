@@ -435,6 +435,7 @@ function renderFilters(base) {
 
   $('#filters-body').innerHTML = `
     <section class="fgroup"><h3>Category</h3><div class="chips">${cats}</div></section>
+    <section class="fgroup"><h3>Weapon model</h3><div class="seg" role="group" aria-label="Weapon model">${model}</div></section>
     <section class="fgroup">
       <label class="flabel" for="f-weapon">Weapon</label>
       <select id="f-weapon" class="select" data-filter="weapon"><option value="">All weapons</option>${weaponGroups}</select>
@@ -457,7 +458,6 @@ function renderFilters(base) {
       </div>
     </section>
     <section class="fgroup"><h3>Team</h3><div class="seg" role="group" aria-label="Team">${team}</div></section>
-    <section class="fgroup"><h3>Weapon model</h3><div class="seg" role="group" aria-label="Weapon model">${model}</div></section>
     <section class="fgroup">
       <label class="flabel" for="f-year">Released</label>
       <select id="f-year" class="select" data-filter="year"><option value="">Any year</option>${yearOptions}</select>
@@ -1106,7 +1106,7 @@ function openPicker(team, slotId) {
     if (!column || !(slotIndex >= 0 && slotIndex < LO.SLOTS)) return;
   }
   const current = column ? lo[team][column.key][slotIndex] : null;
-  picker = { team, slotId, special, column, slotIndex, weapon: special?.key === 'zeus' ? 'zeus-x27' : current?.weapon || '', q: '', type: '' };
+  picker = { team, slotId, special, column, slotIndex, weapon: special?.key === 'zeus' ? 'zeus-x27' : current?.weapon || '', q: '', type: '', model: '' };
 
   const starter = column?.key === 'pistols' && slotIndex === 0;
   const typed = special && special.key !== 'zeus';
@@ -1141,6 +1141,7 @@ function openPicker(team, slotId) {
         <label class="visually-hidden" for="picker-q">Filter skins</label>
         <input id="picker-q" class="select" type="search" autocomplete="off" placeholder="Filter skins by name…">
         ${typed ? `<label class="visually-hidden" for="picker-type">Type</label><select id="picker-type" class="select"><option value="">All ${special.key === 'knife' ? 'knives' : 'gloves'}</option>${types}</select>` : ''}
+        <div class="seg" id="picker-model" role="group" aria-label="Weapon model" hidden></div>
         ${column && current ? '<button type="button" class="btn" data-pick-clear>Empty this slot</button>' : ''}
       </div>
     </div>
@@ -1191,6 +1192,17 @@ function renderPickerGrid() {
   const currentId = current ? skinOf(current)?.id : null;
   list = list.filter((s) => s.id === currentId || !isUnlinkedTwin(s));
   if (q.trim()) list = list.filter((s) => matchesName(displayName(s), q));
+
+  // CS2 / legacy model toggle, shown when this weapon has skins on both models.
+  const modelCounts = countBy(list, modelKey);
+  const modelEl = $('#picker-model');
+  if (modelEl) {
+    modelEl.hidden = !picker.model && !(modelCounts.get('cs2') && modelCounts.get('legacy'));
+    modelEl.innerHTML = [['', 'Any'], ['cs2', 'CS2'], ['legacy', 'Legacy']]
+      .map(([k, label]) => `<button type="button" data-pick-model="${k}" aria-pressed="${picker.model === k}"${k ? ` title="${esc(MODEL_LABELS[k])}"` : ''}>${label}${k ? ` <span class="n">${fmtNum(modelCounts.get(k) || 0)}</span>` : ''}</button>`)
+      .join('');
+  }
+  if (picker.model) list = list.filter((s) => modelKey(s) === picker.model);
   const byName = (a, b) => collator.compare(a.name, b.name) || collator.compare(a.phase || '', b.phase || '');
   list.sort(special && special.key !== 'zeus' ? byName : (a, b) => rarityOf(b).order - rarityOf(a).order || byName(a, b));
 
@@ -1209,7 +1221,7 @@ function renderPickerGrid() {
       <div class="card-body"><div class="card-weapon">${esc(w)}</div><div class="card-title">${esc(finish)}${s.phase ? ` <span class="phase">${esc(s.phase)}</span>` : ''}</div><div class="card-meta">${esc(r.name)}</div></div>
     </button>`;
   });
-  grid.innerHTML = (q.trim() || picker.type ? '' : defaultCard) + (cards.join('') || '<p class="empty">No skins match.</p>');
+  grid.innerHTML = (q.trim() || picker.type || picker.model ? '' : defaultCard) + (cards.join('') || '<p class="empty">No skins match.</p>');
 }
 
 function pickItem(key) {
@@ -1588,6 +1600,13 @@ function bindEvents() {
       renderPickerWeapons();
       renderPickerGrid();
       pk.querySelector(`[data-pick-weapon="${CSS.escape(picker.weapon)}"]`)?.focus();
+      return;
+    }
+    const modelBtn = e.target.closest('[data-pick-model]');
+    if (modelBtn && picker) {
+      picker.model = modelBtn.dataset.pickModel;
+      renderPickerGrid();
+      pk.querySelector(`[data-pick-model="${picker.model}"]`)?.focus();
       return;
     }
     if (e.target.closest('[data-pick-clear]')) return clearPickedSlot();
