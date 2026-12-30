@@ -377,6 +377,29 @@ button.card:disabled { cursor: default; }
 button.card:disabled:hover { transform: none; box-shadow: none; }
 .muted { color: var(--text-3); font-weight: 500; }
 
+/* ---------- Compare pricing ---------- */
+.pricing .btn[aria-expanded="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
+#pricing-panel { margin-top: 14px; }
+.price-verdict { margin: 0 0 16px; font-size: 15px; color: var(--text-2); }
+.price-verdict strong { display: block; font-size: 18px; color: var(--text); }
+.price-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 20px 32px; }
+.price-facts { font-variant-numeric: tabular-nums; }
+.price-facts dd { text-align: right; }
+.price-facts .total { padding-top: 8px; border-top: 1px solid var(--border); font-weight: 600; color: var(--text); margin-right: -16px; padding-right: 16px; }
+.price-facts dd.total { margin-right: 0; padding-right: 0; }
+.price-table-wrap { overflow-x: auto; }
+.price-table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.price-table th, .price-table td { padding: 5px 0 5px 12px; text-align: right; white-space: nowrap; font-weight: 400; }
+.price-table th:first-child { padding-left: 0; text-align: left; color: var(--text-3); }
+.price-table thead th { color: var(--text-3); font-size: 12.5px; }
+.price-table tbody tr { border-top: 1px solid var(--border); }
+.price-table a { color: var(--text); text-decoration: none; }
+.price-table a:hover { text-decoration: underline; }
+.price-table .best a { font-weight: 700; color: var(--accent); }
+.price-table small { color: var(--text-3); font-size: 11px; }
+.pricing .hint { margin-top: 14px; max-width: 80ch; }
+.price-stale { margin: 14px 0 0; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--accent-soft); border: 1px solid var(--accent); font-size: 14px; }
+
 /* ---------- Loadouts ---------- */
 .back { display: inline-flex; align-items: center; gap: 4px; color: var(--text-2); text-decoration: none; font-weight: 500; }
 .back:hover { color: var(--text); }
@@ -496,7 +519,7 @@ button.card:disabled:hover { transform: none; box-shadow: none; }
   .tabs a { padding: 6px 10px; font-size: 14px; }
   .search { order: 4; width: 100%; max-width: none; flex-basis: 100%; margin-left: 0; }
   .context img { width: 64px; height: 48px; }
-  .lo-specials, .lo-columns { grid-template-columns: minmax(0, 1fr); }
+  .lo-specials, .lo-columns, .price-cols { grid-template-columns: minmax(0, 1fr); }
   .chips-active { flex-basis: 100%; order: 5; }
   .lo-name { font-size: 19px; flex-basis: 100%; }
   .picker-tools { padding: 10px 16px; }

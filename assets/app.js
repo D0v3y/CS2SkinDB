@@ -1,5 +1,6 @@
 import { buildEntry, matchesName, search, splitTerms } from './search.js';
 import * as LO from './loadouts-store.js';
+import * as PR from './pricing.js';
 
 const DATA_URL = new URL('../data/skins.json', import.meta.url);
 const PAGE_SIZE = 120;
@@ -102,6 +103,7 @@ const ICONS = {
   prev: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.4 5 8.4 12l7 7-1.4 1.4L5.6 12 14 3.6z" fill="currentColor"/></svg>',
   next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.6 5 10 3.6l8.4 8.4-8.4 8.4L8.6 19l7-7z" fill="currentColor"/></svg>',
   plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z" fill="currentColor"/></svg>',
+  scale: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3h2v2.1l5.5 1.4 3 7a3.6 3.6 0 0 1-7 0L17 8l-4-1v12h4v2H7v-2h4V7L7 8l2.500 5.500a3.600 3.600 0 0 1-7 0l3-7L11 5.100zM4.600 13.500h2.800L6 10.200zm12 0h2.800L18 10.200z" fill="currentColor"/></svg>',
   link: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.6 13.4a1 1 0 0 1 0-1.4l3.5-3.5a3 3 0 0 1 4.2 4.2l-2.1 2.1-1.4-1.4 2.1-2.1a1 1 0 0 0-1.4-1.4L12 13.4a1 1 0 0 1-1.4 0zm2.8-2.8a1 1 0 0 1 0 1.4l-3.5 3.5a3 3 0 0 1-4.2-4.2l2.1-2.1 1.4 1.4-2.1 2.1a1 1 0 0 0 1.4 1.4L12 10.6a1 1 0 0 1 1.4 0z" fill="currentColor"/></svg>',
 };
 
@@ -715,7 +717,7 @@ function detailHtml(s) {
     w?.defIndex != null ? ['Weapon def. index', `<code>${w.defIndex}</code>`] : null,
   ].filter(Boolean);
 
-  const sections = [loadoutSectionHtml(s)];
+  const sections = [pricingSectionHtml(s), loadoutSectionHtml(s)];
 
   const cols = s.collections
     .map((k) => {
@@ -810,6 +812,146 @@ function closeDetail() {
   } else {
     update({ skin: '' });
   }
+}
+
+// ---------- Compare pricing ----------
+// Prices are only fetched once someone opens the panel. `prices` is undefined
+// until then and null when no price file could be loaded.
+const PRICES_URL = new URL('../data/prices.json', import.meta.url);
+const STALE_DAYS = 4;
+let prices;
+let pricesRequest = null;
+let pricingOpen = false;
+
+function loadPrices() {
+  if (!pricesRequest) {
+    pricesRequest = fetch(PRICES_URL)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((p) => (p && p.skins && p.crates ? p : null))
+      .catch(() => null)
+      .then((p) => {
+        prices = p;
+        if (!p) pricesRequest = null; // try again next time it is opened
+        refreshPricing();
+      });
+  }
+  return pricesRequest;
+}
+
+const fmtMoney = (n) => {
+  const digits = n >= 1000 ? 0 : 2;
+  return n.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: digits, maximumFractionDigits: digits });
+};
+const fmtChance = (p) => `${p * 100 >= 1 ? (p * 100).toFixed(1) : Number((p * 100).toPrecision(2))}%`;
+
+function pricingSectionHtml(s) {
+  return `<section class="d-section pricing" id="pricing">
+    <button type="button" class="btn" data-pricing aria-expanded="${pricingOpen}" aria-controls="pricing-panel">${ICONS.scale}Compare pricing</button>
+    <div id="pricing-panel"${pricingOpen ? '' : ' hidden'}>${pricingOpen ? pricingPanelHtml(s) : ''}</div>
+  </section>`;
+}
+
+function refreshPricing() {
+  const s = state.skin ? skinById.get(state.skin) : null;
+  const panel = document.getElementById('pricing-panel');
+  if (!s || !panel) return;
+  document.querySelector('[data-pricing]').setAttribute('aria-expanded', String(pricingOpen));
+  panel.hidden = !pricingOpen;
+  panel.innerHTML = pricingOpen ? pricingPanelHtml(s) : '';
+}
+
+function togglePricing() {
+  pricingOpen = !pricingOpen;
+  if (pricingOpen && !prices) {
+    prices = undefined;
+    loadPrices();
+  }
+  refreshPricing();
+}
+
+function pricingPanelHtml(s) {
+  if (prices === undefined) return '<p class="desc" role="status">Loading prices…</p>';
+  if (prices === null) return '<p class="desc" role="status">Prices aren’t available right now. Close and reopen this to try again.</p>';
+  if (isUnlinkedTwin(s)) {
+    return '<p class="desc">Nothing drops this copy of the finish, so it can’t be unboxed or bought. The version that drops from cases has its own page.</p>';
+  }
+  const options = PR.unboxOptions(s, data, skinById, prices);
+  const listing = PR.cheapestListing(s, prices);
+  return `${pricingVerdict(s, options[0], listing)}
+    <div class="price-cols">
+      <div><h3>Unbox it</h3>${unboxHtml(s, options)}</div>
+      <div><h3>Buy it on Steam</h3>${steamPricesHtml(s, listing)}</div>
+    </div>
+    ${pricingNotes(s, options.length > 0)}`;
+}
+
+function pricingVerdict(s, unbox, listing) {
+  if (!unbox || !listing) return '';
+  const buying = listing.price <= unbox.averageCost;
+  const ratio = buying ? unbox.averageCost / listing.price : listing.price / unbox.averageCost;
+  const times = ratio >= 10 ? fmtNum(Math.round(ratio)) : ratio.toFixed(1);
+  const lead = ratio < 1.05 ? 'Both cost about the same.' : `${buying ? 'Buying' : 'Unboxing'} is about ${times}× cheaper.`;
+  const wear = data.wearTiers.find((t) => t.code === listing.wear)?.name;
+  return `<p class="price-verdict"><strong>${lead}</strong> From ${fmtMoney(listing.price)}${wear ? ` (${esc(wear)})` : ''} on Steam, against ${fmtMoney(unbox.averageCost)} on average to unbox one.</p>`;
+}
+
+function unboxHtml(s, options) {
+  const best = options[0];
+  if (!best) {
+    const crateNames = s.crates.map((k) => data.crates[k]?.name).filter(Boolean);
+    const text = {
+      terminal: `This drops from the ${crateNames[0]}. Terminals need no key: they offer you skins at a set price each, so there is no unboxing cost to compare.`,
+      souvenir: 'This isn’t in any weapon case. Souvenir packages can contain it, but they need no key and Valve doesn’t publish their odds.',
+      collection: 'This isn’t in any weapon case, so there is no unboxing cost to compare.',
+      none: 'This isn’t in any case, so it can’t be unboxed.',
+    }[PR.noCaseReason(s, data)];
+    return `<p class="desc">${esc(text || 'There is no recent price for the cases that contain this skin.')}</p>`;
+  }
+  const caseLink = `<a href="${esc(hrefFor({ crate: best.id, sort: 'rarity-desc' }))}">${esc(best.crate.name)}</a>`;
+  const rows = [
+    [options.length > 1 ? `Cheapest of ${options.length} cases` : 'Only case', caseLink],
+    ['Case', fmtMoney(best.casePrice)],
+    ['Key', fmtMoney(best.keyPrice)],
+    ['One opening', fmtMoney(best.openingCost)],
+    [s.phase ? `Chance (any ${s.finish})` : 'Chance', `${fmtChance(best.chance)} <span class="muted">1 in ${fmtNum(Math.round(1 / best.chance))}</span>`],
+  ];
+  const cheaper = options.reduce((a, b) => (b.averageCost < a.averageCost * 0.99 ? b : a), best);
+  return `<dl class="facts price-facts">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}
+      <dt class="total">Average cost to unbox</dt><dd class="total">${fmtMoney(best.averageCost)}</dd></dl>
+    ${cheaper !== best ? `<p class="hint">Better odds: the <a href="${esc(hrefFor({ crate: cheaper.id, sort: 'rarity-desc' }))}">${esc(cheaper.crate.name)}</a> costs ${fmtMoney(cheaper.openingCost)} per opening but averages ${fmtMoney(cheaper.averageCost)}.</p>` : ''}`;
+}
+
+const VARIANT_LABELS = { normal: 'Normal', stattrak: 'StatTrak™', souvenir: 'Souvenir' };
+
+function steamPricesHtml(s, listing) {
+  const entries = prices.skins[s.id] || {};
+  const variants = PR.variantsOf(s);
+  const wearNames = Object.fromEntries(data.wearTiers.map((t) => [t.code, t.name]));
+  const cell = (variant, wear) => {
+    const entry = entries[variant]?.[wear];
+    const price = PR.priceValue(entry);
+    const days = PR.priceWindow(entry);
+    const name = PR.marketName(s, variant, wearNames[wear]);
+    const best = variant === 'normal' && listing && listing.wear === wear;
+    return `<td${best ? ' class="best"' : ''}><a href="${esc(PR.marketUrl(name))}" target="_blank" rel="noopener noreferrer" title="${esc(name)} on the Steam Market">${price == null ? '<span aria-label="No recent price">–</span>' : fmtMoney(price)}</a>${days > 7 ? ` <small title="No sales in the last 7 days, so this is the ${days}-day average">${days}d</small>` : ''}</td>`;
+  };
+  const table = `<div class="price-table-wrap"><table class="price-table">
+      <thead><tr><th scope="col">Wear</th>${variants.map((v) => `<th scope="col">${VARIANT_LABELS[v]}</th>`).join('')}</tr></thead>
+      <tbody>${PR.wearsOf(s).map((w) => `<tr><th scope="row">${esc(wearNames[w] || 'Vanilla')}</th>${variants.map((v) => cell(v, w)).join('')}</tr>`).join('')}</tbody>
+    </table></div>`;
+  const why = s.phase ? 'Click a wear to see its live listings.' : 'Very expensive skins are often sold elsewhere because Steam caps listing prices.';
+  const none = Object.keys(entries).length ? '' : `<p class="desc">There’s no recent Steam price for this skin. ${why}</p>`;
+  return none + table;
+}
+
+function pricingNotes(s, hasCase) {
+  const age = (Date.now() - Date.parse(prices.asOf)) / 86400000;
+  const notes = [
+    `Average Steam sale prices from the last day (or week, if few were sold), as of ${esc(fmtDate(prices.asOf.slice(0, 10)))}, via <a href="${esc(safeUrl(prices.source?.url))}" target="_blank" rel="noopener noreferrer">${esc(prices.source?.name)}</a>. Click a price for live listings.`,
+    hasCase ? 'The unboxing average is for any wear, StatTrak™ included, and doesn’t subtract what your other drops are worth. It uses Valve’s published odds per rarity, split evenly between the skins of that rarity.' : '',
+    s.phase ? 'Steam sells all phases under one name, so these prices cover every phase. Rare phases cost far more.' : '',
+  ].filter(Boolean);
+  return `${age > STALE_DAYS ? `<p class="price-stale">These prices are ${Math.floor(age)} days old because the price source hasn’t updated.</p>` : ''}<p class="hint">${notes.join(' ')}</p>`;
 }
 
 // ---------- Loadouts ----------
@@ -1086,10 +1228,7 @@ function weaponSlot(team, col, i, slot, shared) {
 // case or collection drops is hidden from the picker to avoid near-duplicates.
 let unlinkedTwins = null;
 function isUnlinkedTwin(s) {
-  if (!unlinkedTwins) {
-    const linked = new Set(data.skins.filter((x) => x.collections.length || x.crates.length).map((x) => `${x.weapon}|${x.finish}|${x.phase}`));
-    unlinkedTwins = new Set(data.skins.filter((x) => !x.collections.length && !x.crates.length && linked.has(`${x.weapon}|${x.finish}|${x.phase}`)).map((x) => x.id));
-  }
+  if (!unlinkedTwins) unlinkedTwins = PR.unlinkedTwinIds(data.skins);
   return unlinkedTwins.has(s.id);
 }
 
@@ -1532,6 +1671,7 @@ function bindEvents() {
   dlg.addEventListener('click', (e) => {
     if (e.target === dlg) return closeDetail();
     if (e.target.closest('[data-close]')) return closeDetail();
+    if (e.target.closest('[data-pricing]')) return togglePricing();
     if (handleDetailLoadoutClick(e)) return;
     const nav = e.target.closest('[data-nav]');
     if (nav && nav.dataset.nav) return update({ skin: nav.dataset.nav });

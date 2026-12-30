@@ -1,5 +1,5 @@
 // Turns the raw CSGO-API dumps (skins, collections, crates) into the compact,
-// market-free dataset the site loads. Pure functions only, so it can be tested
+// dataset the site loads, without market fields. Pure functions only, so it can be tested
 // without network access.
 
 export const WEAR_TIERS = [

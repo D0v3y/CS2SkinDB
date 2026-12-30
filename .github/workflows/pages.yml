@@ -4,8 +4,8 @@ on:
   push:
     branches: [main]
   schedule:
-    # Weekly refresh so new cases and collections show up without a commit.
-    - cron: '17 6 * * 1'
+    # Twice a day, so prices stay current and new cases show up without a commit.
+    - cron: '17 5,17 * * *'
   workflow_dispatch:
 
 permissions:
@@ -31,6 +31,14 @@ jobs:
         run: node scripts/build-data.mjs
       - name: Test
         run: npm test
+      - name: Build Steam Market prices
+        # Falls back to the prices already on the live site if the source fails.
+        # Asking Steam for the missing Doppler prices takes several minutes, so
+        # pushes skip it and reuse the answers from the last scheduled run.
+        run: >
+          node scripts/build-prices.mjs
+          --previous https://d0v3y.github.io/CS2SkinDB/data/prices.json
+          ${{ github.event_name != 'push' && '--steam-gaps' || '' }}
       - name: Assemble site
         run: |
           mkdir -p _site

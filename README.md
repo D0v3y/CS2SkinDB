@@ -1,6 +1,6 @@
 # CS2 Skin DB
 
-A searchable database of every Counter-Strike 2 weapon, knife and glove skin. It has no prices, no market listings and no trading links, just the items and their in-game details.
+A searchable database of every Counter-Strike 2 weapon, knife and glove skin. It is about the items and their in-game details; prices stay out of the way until you open **Compare pricing** on a skin.
 
 It is a static site with no backend, no build step and no dependencies. Open it, type, filter.
 
@@ -56,6 +56,21 @@ New loadouts start empty. To fill a slot, click it, pick a weapon, then pick a s
 
 Loadouts are saved in the browser's `localStorage`. They stay on that device and browser and are never uploaded. Skins are stored by the game's own identity (`<weapon def index>-<paint index>`, e.g. `7-282` for AK-47 | Redline), so saved loadouts and links keep working when the data is refreshed. Loadouts and links from the first version of this feature (one skin per weapon) are converted automatically.
 
+## Compare pricing
+
+Every skin's detail view has a **Compare pricing** button that sets unboxing a skin against buying it:
+
+- **Unbox it:** the cheapest weapon case that contains the skin, the case price plus the key ($2.49), the chance of getting the skin, and the average cost to unbox one: `(case + key) / chance`.
+- **Buy it on Steam:** the current Steam Market price for every wear, in normal, StatTrak™ and Souvenir versions, each linked to its live listings.
+
+How the numbers work:
+
+- **Odds** are Valve's published ones per rarity: Mil-Spec 79.92%, Restricted 15.98%, Classified 3.2%, Covert 0.64%, knives and gloves 0.26%. They are split evenly between the skins of that rarity in the case. That even split is an assumption, as Valve doesn't publish odds per skin.
+- **Average cost** is for any wear, StatTrak™ included. It doesn't subtract what the other drops would be worth.
+- **Doppler phases** share one name on Steam, so their price and chance cover all phases together.
+- **Skins outside weapon cases** (terminals, souvenir packages, map and Armory collections) only show Steam prices. Terminals and souvenir packages need no key and have no published odds.
+- **Steam prices** are average sale prices from the last day, or the last week when few were sold. A small `30d` or `90d` marks older averages. Prices are in US dollars.
+
 ## Running locally
 
 The page loads `data/skins.json` with `fetch`, so serve it over HTTP instead of opening the file directly:
@@ -72,14 +87,17 @@ Requires Node 18+ for the scripts. Nothing to install.
 ```sh
 npm run build:data                      # download the latest upstream data
 node scripts/build-data.mjs --from DIR  # or use skins.json / collections.json / crates.json from DIR
+npm run build:prices                    # download current Steam prices to data/prices.json
 npm test
 ```
+
+`data/prices.json` is not committed, because it is out of date within a day. Without it, everything else works and Compare pricing says prices aren't available.
 
 The committed `data/skins.json` is a snapshot, with one record per line so diffs stay readable.
 
 ## Deploying
 
-`.github/workflows/pages.yml` publishes the site to GitHub Pages on every push to `main`. It also rebuilds the data from upstream every Monday, so new cases appear without a commit. To turn it on, go to **Settings → Pages** and set **Source** to **GitHub Actions**.
+`.github/workflows/pages.yml` publishes the site to GitHub Pages on every push to `main`. It also runs twice a day to rebuild the data and prices, so new cases appear without a commit. If the price source is down, the prices already on the live site are kept, with their original date. To turn it on, go to **Settings → Pages** and set **Source** to **GitHub Actions**.
 
 Any static host works: upload `index.html`, `assets/` and `data/`.
 
@@ -87,11 +105,13 @@ Any static host works: upload `index.html`, `assets/` and `data/`.
 
 Item data comes from [ByMykel/CSGO-API](https://github.com/ByMykel/CSGO-API) (MIT), which is generated from the CS2 game files. `scripts/build-data.mjs` downloads it and `scripts/lib/transform.mjs` reshapes it:
 
-- **Market fields are dropped.** Market hash names, rental flags and similar fields are never copied. A test checks this.
+- **Market fields are dropped.** `data/skins.json` never contains prices, market names or similar fields. A test checks this. Prices live in their own file.
 - **Souvenir availability is derived** from souvenir package contents, because the upstream `souvenir` flag also marks plain case skins.
 - **Wear tiers are computed** from the float range.
 - **Dates are filled in where possible.** Terminals take their collection's release date. Souvenir packages take the year from the event name.
 - **IDs are shortened.** Weapons are keyed by name (`ak-47`, `karambit`), because upstream uses two different internal IDs for the same knife.
+
+Prices come from [CSGO Trader](https://csgotrader.app/), which publishes Steam Market sale averages for every item. It leaves out most Doppler knives, so the scheduled runs ask Steam for those directly. Steam limits how often it answers, so each run starts with the oldest ones and answers are kept for up to a week.
 
 Images are loaded from Valve's Steam image CDN (and a few from the upstream image tracker) and are © Valve. This project is not affiliated with Valve.
 
@@ -107,9 +127,13 @@ index.html               page shell
 assets/app.js            UI: routing, filters, rendering, detail view
 assets/search.js         search index and scoring (shared with tests)
 assets/loadouts-store.js loadout model, validation, storage, share links, import/export
+assets/pricing.js        case odds, unboxing cost, market names, price file format
 assets/styles.css        styles, light and dark themes
 data/skins.json          generated dataset
+data/prices.json         generated prices (not committed)
 scripts/build-data.mjs   fetches upstream data and writes data/skins.json
+scripts/build-prices.mjs fetches Steam prices and writes data/prices.json
+scripts/lib/prices.mjs   checks for incomplete or outdated prices
 scripts/lib/transform.mjs  pure transform from upstream to our schema
 scripts/serve.mjs        local static server
 tests/                   node:test suites (npm test)
