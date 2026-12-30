@@ -33,12 +33,7 @@ jobs:
         run: npm test
       - name: Build Steam Market prices
         # Falls back to the prices already on the live site if the source fails.
-        # Asking Steam for the missing Doppler prices takes several minutes, so
-        # pushes skip it and reuse the answers from the last scheduled run.
-        run: >
-          node scripts/build-prices.mjs
-          --previous https://d0v3y.github.io/CS2SkinDB/data/prices.json
-          ${{ github.event_name != 'push' && '--steam-gaps' || '' }}
+        run: node scripts/build-prices.mjs --previous https://d0v3y.github.io/CS2SkinDB/data/prices.json
       - name: Assemble site
         run: |
           mkdir -p _site

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as PR from '../assets/pricing.js';
-import { carryOver, oldestFirst, parseMoney, pickRates, settleDate, validatePrices } from '../scripts/lib/prices.mjs';
+import { pickRates, settleDate, validatePrices } from '../scripts/lib/prices.mjs';
 
 const data = JSON.parse(await readFile(new URL('../data/skins.json', import.meta.url), 'utf8'));
 const byId = new Map(data.skins.map((s) => [s.id, s]));
@@ -112,19 +112,19 @@ test('incomplete or frozen price data is caught', () => {
   assert.equal(settleDate({ asOf: 'now', skins: {}, crates: {} }, null), 'now');
 });
 
-test('Doppler prices missing from the source are filled from Steam', () => {
-  const gaps = PR.phaseGaps({ '★ Karambit | Doppler (Factory New)': { last_7d: 1400 } }, data);
-  assert.ok(!gaps.includes('★ Karambit | Doppler (Factory New)'), 'already priced');
-  assert.ok(gaps.includes('★ StatTrak™ Karambit | Doppler (Factory New)'));
-  assert.ok(gaps.every((n) => /Doppler/.test(n)));
+test('Dopplers use the estimate for their own phase', () => {
+  const ruby = find('★ Karambit | Doppler', 'Ruby');
+  const phase1 = find('★ Karambit | Doppler', 'Phase 1');
+  const name = '★ Karambit | Doppler (Factory New)';
+  const out = PR.buildPrices({ [name]: { last_24h: 1400 } }, data, { [name]: { price: 1475, doppler: { Ruby: 8894.247, 'Phase 1': 1489 } } });
+  assert.ok(PR.isEstimated(ruby) && !PR.isEstimated(find('★ Karambit | Fade')));
+  assert.deepEqual(out.skins[ruby.id], { normal: { FN: 8894.25 } });
+  assert.deepEqual(out.skins[phase1.id], { normal: { FN: 1489 } });
+  const emerald = find('★ Karambit | Gamma Doppler', 'Emerald');
+  assert.equal(out.skins[emerald.id], undefined, 'no estimate, no price');
 
-  assert.equal(parseMoney('$1,387.48'), 1387.48);
-  assert.equal(parseMoney(undefined), null);
-
-  const now = Date.parse('2026-12-30');
-  assert.deepEqual(oldestFirst(['a', 'b', 'c'], { a: { at: '2026-12-29' }, c: { at: '2026-12-20' } }), ['b', 'c', 'a']);
-  const old = { a: { price: 1, at: '2026-12-28' }, b: { price: 2, at: '2026-12-01' }, c: { price: 3, at: '2026-12-29' }, gone: { price: 9, at: '2026-12-29' } };
-  assert.deepEqual(carryOver(['a', 'b', 'c'], { a: { price: 5, at: '2026-12-30' } }, old, now), { a: { price: 5, at: '2026-12-30' }, c: old.c });
+  const without = PR.buildPrices({ [name]: { last_24h: 1400 } }, data);
+  assert.equal(without.skins[ruby.id], undefined, 'the all-phases Steam price is never shown as a phase price');
 });
 
 test('euros convert every price but use the real euro key price', () => {

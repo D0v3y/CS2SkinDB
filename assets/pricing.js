@@ -151,20 +151,18 @@ export function pickPrice(record) {
   return null;
 }
 
-// Market names of Doppler-style skins the bulk source has no price for. It
-// leaves most of them out, although Steam lists them.
-export function phaseGaps(raw, data) {
-  const wearName = Object.fromEntries(data.wearTiers.map((t) => [t.code, t.name]));
-  const names = new Set();
-  for (const s of data.skins) {
-    if (!s.phase) continue;
-    for (const variant of variantsOf(s)) for (const wear of wearsOf(s)) names.add(marketName(s, variant, wearName[wear]));
-  }
-  return [...names].filter((n) => pickPrice(raw[n]) == null).sort();
+// Steam sells every phase of a Doppler under one name, so it has no price per
+// phase. These skins use the price service's own estimate for their phase.
+export const isEstimated = (skin) => Boolean(skin.phase);
+
+function pickEstimate(record, phase) {
+  const v = record?.doppler?.[phase];
+  return typeof v === 'number' && v > 0 ? round(v) : null;
 }
 
 // Turns { marketName: { last_24h, last_7d, … } } into prices keyed by our ids.
-export function buildPrices(raw, data) {
+// `estimates` is { marketName: { doppler: { phase: price } } }.
+export function buildPrices(raw, data, estimates = {}) {
   const wearName = Object.fromEntries(data.wearTiers.map((t) => [t.code, t.name]));
   const twins = unlinkedTwinIds(data.skins);
   const skins = {};
@@ -174,7 +172,8 @@ export function buildPrices(raw, data) {
     for (const variant of variantsOf(s)) {
       const found = {};
       for (const wear of wearsOf(s)) {
-        const price = pickPrice(raw[marketName(s, variant, wearName[wear])]);
+        const name = marketName(s, variant, wearName[wear]);
+        const price = isEstimated(s) ? pickEstimate(estimates[name], s.phase) : pickPrice(raw[name]);
         if (price != null) found[wear] = price;
       }
       if (Object.keys(found).length) out[variant] = found;

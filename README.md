@@ -67,7 +67,7 @@ How the numbers work:
 
 - **Odds** are Valve's published ones per rarity: Mil-Spec 79.92%, Restricted 15.98%, Classified 3.2%, Covert 0.64%, knives and gloves 0.26%. They are split evenly between the skins of that rarity in the case. That even split is an assumption, as Valve doesn't publish odds per skin.
 - **Average cost** is for any wear, StatTrak™ included. It doesn't subtract what the other drops would be worth.
-- **Doppler phases** share one name on Steam, so their price and chance cover all phases together.
+- **Doppler phases** share one name on Steam, which has no price per phase. Their prices are CSGO Trader's own estimates for each phase, marked with ≈. The unboxing chance covers all phases together, so unboxing one particular phase costs more than the average shown.
 - **Skins outside weapon cases** (terminals, souvenir packages, map and Armory collections) only show Steam prices. Terminals and souvenir packages need no key and have no published odds.
 - **Steam prices** are average sale prices from the last day, or the last week when few were sold. A small `30d` or `90d` marks older averages.
 - **Currency:** a switch shows everything in US dollars or euros, and your choice is remembered. Euro amounts are converted at the current exchange rate, so Steam may show slightly different ones. The key uses its actual in-game price in each currency ($2.49 / €2.35).
@@ -112,7 +112,7 @@ Item data comes from [ByMykel/CSGO-API](https://github.com/ByMykel/CSGO-API) (MI
 - **Dates are filled in where possible.** Terminals take their collection's release date. Souvenir packages take the year from the event name.
 - **IDs are shortened.** Weapons are keyed by name (`ak-47`, `karambit`), because upstream uses two different internal IDs for the same knife.
 
-Prices come from [CSGO Trader](https://csgotrader.app/), which publishes Steam Market sale averages for every item. It leaves out most Doppler knives, so the scheduled runs ask Steam for those directly. Steam limits how often it answers, so each run starts with the oldest ones and answers are kept for up to a week.
+Prices come from [CSGO Trader](https://csgotrader.app/), which publishes Steam Market sale averages for every item. Doppler phases use its own per-phase estimates, because Steam doesn't separate them.
 
 Images are loaded from Valve's Steam image CDN (and a few from the upstream image tracker) and are © Valve. This project is not affiliated with Valve.
 

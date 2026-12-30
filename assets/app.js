@@ -920,7 +920,7 @@ function pricingPanelHtml(s) {
   return `${pricingVerdict(s, options[0], listing)}
     <div class="price-cols">
       <div><h3>Unbox it</h3>${unboxHtml(s, options)}</div>
-      <div><h3>Buy it on Steam</h3>${steamPricesHtml(s, listing)}</div>
+      <div><h3>${PR.isEstimated(s) ? 'Buy it (estimated)' : 'Buy it on Steam'}</h3>${buyHtml(s, listing)}</div>
     </div>
     ${pricingNotes(s, options.length > 0)}`;
 }
@@ -930,8 +930,14 @@ function pricingVerdict(s, unbox, listing) {
   const buying = listing.price <= unbox.averageCost;
   const ratio = buying ? unbox.averageCost / listing.price : listing.price / unbox.averageCost;
   const times = ratio >= 10 ? fmtNum(Math.round(ratio)) : ratio.toFixed(1);
-  const lead = ratio < 1.05 ? 'Both cost about the same.' : `${buying ? 'Buying' : 'Unboxing'} is about ${times}× cheaper.`;
   const wear = data.wearTiers.find((t) => t.code === listing.wear)?.name;
+  if (PR.isEstimated(s)) {
+    // The price is for this phase, the odds are for any phase, so unboxing this
+    // exact one costs even more than the average shown.
+    const lead = buying && ratio >= 1.05 ? `Buying is at least ${times}× cheaper.` : 'Buying and unboxing are hard to compare here.';
+    return `<p class="price-verdict"><strong>${lead}</strong> ${esc(s.phase)} is estimated from ${fmtMoney(listing.price)}${wear ? ` (${esc(wear)})` : ''}, against ${fmtMoney(unbox.averageCost)} on average to unbox a ${esc(s.finish)} of any phase.</p>`;
+  }
+  const lead = ratio < 1.05 ? 'Both cost about the same.' : `${buying ? 'Buying' : 'Unboxing'} is about ${times}× cheaper.`;
   return `<p class="price-verdict"><strong>${lead}</strong> From ${fmtMoney(listing.price)}${wear ? ` (${esc(wear)})` : ''} on Steam, against ${fmtMoney(unbox.averageCost)} on average to unbox one.</p>`;
 }
 
@@ -963,7 +969,7 @@ function unboxHtml(s, options) {
 
 const VARIANT_LABELS = { normal: 'Normal', stattrak: 'StatTrak™', souvenir: 'Souvenir' };
 
-function steamPricesHtml(s, listing) {
+function buyHtml(s, listing) {
   const entries = shownPrices().skins[s.id] || {};
   const variants = PR.variantsOf(s);
   const wearNames = Object.fromEntries(data.wearTiers.map((t) => [t.code, t.name]));
@@ -973,26 +979,36 @@ function steamPricesHtml(s, listing) {
     const days = PR.priceWindow(entry);
     const name = PR.marketName(s, variant, wearNames[wear]);
     const best = variant === 'normal' && listing && listing.wear === wear;
-    return `<td${best ? ' class="best"' : ''}><a href="${esc(PR.marketUrl(name))}" target="_blank" rel="noopener noreferrer" title="${esc(name)} on the Steam Market">${price == null ? '<span class="muted">View</span>' : fmtMoney(price)}</a>${days > 7 ? ` <small title="No sales in the last 7 days, so this is the ${days}-day average">${days}d</small>` : ''}</td>`;
+    return `<td${best ? ' class="best"' : ''}><a href="${esc(PR.marketUrl(name))}" target="_blank" rel="noopener noreferrer" title="${esc(name)} on the Steam Market${s.phase ? ' (all phases)' : ''}">${price == null ? '<span class="muted">View</span>' : `${PR.isEstimated(s) ? '≈ ' : ''}${fmtMoney(price)}`}</a>${days > 7 ? ` <small title="No sales in the last 7 days, so this is the ${days}-day average">${days}d</small>` : ''}</td>`;
   };
   const table = `<div class="price-table-wrap"><table class="price-table">
       <thead><tr><th scope="col">Wear</th>${variants.map((v) => `<th scope="col">${VARIANT_LABELS[v]}</th>`).join('')}</tr></thead>
       <tbody>${PR.wearsOf(s).map((w) => `<tr><th scope="row">${esc(wearNames[w] || 'Vanilla')}</th>${variants.map((v) => cell(v, w)).join('')}</tr>`).join('')}</tbody>
     </table></div>`;
-  const why = s.phase ? '' : ' Very expensive skins are often sold elsewhere because Steam caps listing prices.';
-  const none = Object.keys(entries).length ? '' : `<p class="desc">There’s no recent Steam price for this skin.${why} “View” opens the live listings.</p>`;
+  const why = PR.isEstimated(s)
+    ? 'There’s no price estimate for this phase right now.'
+    : 'There’s no recent Steam price for this skin. Very expensive skins are often sold elsewhere because Steam caps listing prices.';
+  const none = Object.keys(entries).length ? '' : `<p class="desc">${why} “View” opens the live listings.</p>`;
   return none + table;
 }
 
 function pricingNotes(s, hasCase) {
   const age = (Date.now() - Date.parse(prices.asOf)) / 86400000;
+  const source = `<a href="${esc(safeUrl(prices.source?.url))}" target="_blank" rel="noopener noreferrer">${esc(prices.source?.name)}</a>`;
+  const asOf = esc(fmtDate(prices.asOf.slice(0, 10)));
+  const priced = Boolean(prices.skins[s.id]);
+  const averages = 'average Steam sale prices from the last day (or week, if few were sold)';
+  let origin = '';
+  if (!PR.isEstimated(s)) origin = `${averages[0].toUpperCase()}${averages.slice(1)}, as of ${asOf}, via ${source}. Click a price for live listings.`;
+  else if (priced) {
+    origin = `These are ${source}’s estimates for ${esc(s.phase)}, as of ${asOf}, not Steam sale prices: Steam sells all phases under one name. Click a price for Steam’s listings of every phase.${hasCase ? ' The case price is a Steam average.' : ''}`;
+  } else if (hasCase) origin = `The case price is an average Steam sale price, as of ${asOf}, via ${source}.`;
   const notes = [
-    `Average Steam sale prices from the last day (or week, if few were sold), as of ${esc(fmtDate(prices.asOf.slice(0, 10)))}, via <a href="${esc(safeUrl(prices.source?.url))}" target="_blank" rel="noopener noreferrer">${esc(prices.source?.name)}</a>. Click a price for live listings.`,
+    origin,
     hasCase ? 'The unboxing average is for any wear, StatTrak™ included, and doesn’t subtract what your other drops are worth. It uses Valve’s published odds per rarity, split evenly between the skins of that rarity.' : '',
     shownPrices().currency !== PR.CURRENCY
-      ? `Converted from US dollars at ${(prices.rates[currency]).toFixed(3)} ${currency} per dollar, so Steam may show slightly different amounts. The key is its in-game ${currency} price.`
+      ? `Converted from US dollars at ${prices.rates[currency].toFixed(3)} ${currency} per dollar, so Steam may show slightly different amounts.${hasCase ? ` The key is its in-game ${currency} price.` : ''}`
       : '',
-    s.phase ? 'Steam sells all phases under one name, so these prices cover every phase. Rare phases cost far more.' : '',
   ].filter(Boolean);
   return `${age > STALE_DAYS ? `<p class="price-stale">These prices are ${Math.floor(age)} days old because the price source hasn’t updated.</p>` : ''}<p class="hint">${notes.join(' ')}</p>`;
 }
