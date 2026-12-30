@@ -379,6 +379,7 @@ button.card:disabled:hover { transform: none; box-shadow: none; }
 
 /* ---------- Compare pricing ---------- */
 .pricing .btn[aria-expanded="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
+.pricing-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 #pricing-panel { margin-top: 14px; }
 .price-verdict { margin: 0 0 16px; font-size: 15px; color: var(--text-2); }
 .price-verdict strong { display: block; font-size: 18px; color: var(--text); }

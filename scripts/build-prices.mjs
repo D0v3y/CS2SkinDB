@@ -16,8 +16,8 @@
 import { readFile, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildPrices, CURRENCY, phaseGaps } from '../assets/pricing.js';
-import { carryOver, oldestFirst, parseMoney, settleDate, validatePrices } from './lib/prices.mjs';
+import { buildPrices, CURRENCIES, CURRENCY, phaseGaps } from '../assets/pricing.js';
+import { carryOver, oldestFirst, parseMoney, pickRates, settleDate, validatePrices } from './lib/prices.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'data', 'prices.json');
@@ -26,6 +26,8 @@ const SOURCE = {
   url: 'https://csgotrader.app/',
   data: process.env.CS2_PRICES_URL || 'https://prices.csgotrader.app/latest/steam.json',
 };
+// US dollars to other currencies, from the same service.
+const RATES_URL = process.env.CS2_RATES_URL || 'https://prices.csgotrader.app/latest/exchange_rates.json';
 
 function arg(name) {
   const i = process.argv.indexOf(name);
@@ -49,6 +51,16 @@ async function loadSource() {
   const file = arg('--from');
   if (file) return { json: JSON.parse(await readFile(file, 'utf8')), modified: null };
   return download(SOURCE.data);
+}
+
+async function loadRates(previous) {
+  let raw = null;
+  try {
+    raw = (await download(RATES_URL, 3)).json;
+  } catch (err) {
+    console.log(`::warning::Exchange rates failed (${err.message}); using the last published ones if there are any`);
+  }
+  return pickRates(raw, CURRENCIES.filter((c) => c !== CURRENCY), previous?.rates);
 }
 
 async function loadPrevious() {
@@ -117,11 +129,12 @@ async function main() {
     for (const [name, { price }] of Object.entries(direct)) if (price) json[name] = { last_24h: price };
     const prices = buildPrices(json, data);
     const { pricedCases, pricedSkins } = validatePrices(prices, data);
+    const rates = await loadRates(previous);
     const stamp = modified && !Number.isNaN(Date.parse(modified)) ? new Date(modified) : new Date();
-    const next = { asOf: stamp.toISOString(), currency: CURRENCY, source: { name: SOURCE.name, url: SOURCE.url }, direct, ...prices };
+    const next = { asOf: stamp.toISOString(), currency: CURRENCY, rates, source: { name: SOURCE.name, url: SOURCE.url }, direct, ...prices };
     next.asOf = settleDate(next, previous);
     await writeFile(OUT, JSON.stringify(next) + '\n');
-    console.log(`Wrote data/prices.json: ${pricedSkins} skins, ${pricedCases} cases, prices from ${next.asOf}`);
+    console.log(`Wrote data/prices.json: ${pricedSkins} skins, ${pricedCases} cases, prices from ${next.asOf}, rates ${JSON.stringify(rates)}`);
   } catch (err) {
     if (previous) {
       await writeFile(OUT, JSON.stringify(previous) + '\n');

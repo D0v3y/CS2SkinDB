@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as PR from '../assets/pricing.js';
-import { carryOver, oldestFirst, parseMoney, settleDate, validatePrices } from '../scripts/lib/prices.mjs';
+import { carryOver, oldestFirst, parseMoney, pickRates, settleDate, validatePrices } from '../scripts/lib/prices.mjs';
 
 const data = JSON.parse(await readFile(new URL('../data/skins.json', import.meta.url), 'utf8'));
 const byId = new Map(data.skins.map((s) => [s.id, s]));
@@ -52,7 +52,7 @@ test('unbox options start with the cheapest case and average (case + key) / chan
   assert.ok(options.every((o, i) => !i || options[i - 1].casePrice <= o.casePrice));
   const [best] = options;
   assert.equal(best.id, fade.crates.at(-1));
-  near(best.averageCost, (best.casePrice + PR.KEY_PRICE) / best.chance);
+  near(best.averageCost, (best.casePrice + 2.49) / best.chance);
 
   const one = { crates: { [fade.crates[0]]: [3, 30] } };
   assert.equal(PR.unboxOptions(fade, data, byId, one).length, 1, 'cases without a price are left out');
@@ -125,4 +125,33 @@ test('Doppler prices missing from the source are filled from Steam', () => {
   assert.deepEqual(oldestFirst(['a', 'b', 'c'], { a: { at: '2026-12-29' }, c: { at: '2026-12-20' } }), ['b', 'c', 'a']);
   const old = { a: { price: 1, at: '2026-12-28' }, b: { price: 2, at: '2026-12-01' }, c: { price: 3, at: '2026-12-29' }, gone: { price: 9, at: '2026-12-29' } };
   assert.deepEqual(carryOver(['a', 'b', 'c'], { a: { price: 5, at: '2026-12-30' } }, old, now), { a: { price: 5, at: '2026-12-30' }, c: old.c });
+});
+
+test('euros convert every price but use the real euro key price', () => {
+  const redline = find('AK-47 | Redline');
+  const phoenix = crateId('Operation Phoenix Weapon Case');
+  const usd = { currency: 'USD', rates: { EUR: 0.9 }, crates: { [phoenix]: 4 }, skins: { [redline.id]: { normal: { FT: 30, WW: [20, 30] } } } };
+  assert.deepEqual(PR.availableCurrencies(usd), ['USD', 'EUR']);
+  assert.equal(PR.inCurrency(usd, 'USD'), usd);
+
+  const eur = PR.inCurrency(usd, 'EUR');
+  assert.equal(eur.currency, 'EUR');
+  near(eur.skins[redline.id].normal.FT, 27);
+  near(PR.cheapestListing(redline, eur).price, 18);
+  assert.equal(PR.priceWindow(eur.skins[redline.id].normal.WW), 30, 'the age of a price is kept');
+  const [option] = PR.unboxOptions(redline, data, byId, eur);
+  near(option.casePrice, 3.6);
+  near(option.openingCost, 3.6 + 2.35);
+  assert.equal(usd.skins[redline.id].normal.FT, 30, 'the original is untouched');
+
+  const noRate = { ...usd, rates: {} };
+  assert.deepEqual(PR.availableCurrencies(noRate), ['USD']);
+  assert.equal(PR.inCurrency(noRate, 'EUR'), noRate, 'without a rate it stays in dollars');
+});
+
+test('exchange rates are checked before use', () => {
+  assert.deepEqual(pickRates({ EUR: 0.9431301925 }, ['EUR']), { EUR: 0.94313 });
+  assert.deepEqual(pickRates(null, ['EUR'], { EUR: 0.95 }), { EUR: 0.95 }, 'falls back to the published rate');
+  assert.deepEqual(pickRates({ EUR: 94 }, ['EUR'], { EUR: 0.95 }), { EUR: 0.95 }, 'ignores implausible rates');
+  assert.deepEqual(pickRates({ EUR: '0.9' }, ['EUR']), {});
 });

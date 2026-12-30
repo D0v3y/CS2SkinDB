@@ -822,6 +822,21 @@ const STALE_DAYS = 4;
 let prices;
 let pricesRequest = null;
 let pricingOpen = false;
+let currency = PR.CURRENCY;
+const CURRENCY_KEY = 'cs2db-currency';
+try {
+  const saved = localStorage.getItem(CURRENCY_KEY);
+  if (PR.CURRENCIES.includes(saved)) currency = saved;
+} catch (err) {
+  /* storage unavailable */
+}
+
+// The loaded prices in the chosen currency, converted once per currency.
+let converted = null;
+function shownPrices() {
+  if (converted?.from !== prices || converted.currency !== currency) converted = { from: prices, currency, prices: PR.inCurrency(prices, currency) };
+  return converted.prices;
+}
 
 function loadPrices() {
   if (!pricesRequest) {
@@ -840,15 +855,37 @@ function loadPrices() {
 
 const fmtMoney = (n) => {
   const digits = n >= 1000 ? 0 : 2;
-  return n.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return n.toLocaleString('en-US', { style: 'currency', currency: shownPrices().currency, minimumFractionDigits: digits, maximumFractionDigits: digits });
 };
 const fmtChance = (p) => `${p * 100 >= 1 ? (p * 100).toFixed(1) : Number((p * 100).toPrecision(2))}%`;
 
 function pricingSectionHtml(s) {
   return `<section class="d-section pricing" id="pricing">
-    <button type="button" class="btn" data-pricing aria-expanded="${pricingOpen}" aria-controls="pricing-panel">${ICONS.scale}Compare pricing</button>
+    <div class="pricing-head">
+      <button type="button" class="btn" data-pricing aria-expanded="${pricingOpen}" aria-controls="pricing-panel">${ICONS.scale}Compare pricing</button>
+      <div class="seg" id="currency" role="group" aria-label="Currency"${currencyButtonsHtml() ? '' : ' hidden'}>${currencyButtonsHtml()}</div>
+    </div>
     <div id="pricing-panel"${pricingOpen ? '' : ' hidden'}>${pricingOpen ? pricingPanelHtml(s) : ''}</div>
   </section>`;
+}
+
+// Shown while the panel is open and there is more than one currency to pick.
+function currencyButtonsHtml() {
+  const options = pricingOpen && prices ? PR.availableCurrencies(prices) : [];
+  if (options.length < 2) return '';
+  const active = shownPrices().currency;
+  return options.map((c) => `<button type="button" data-currency="${c}" aria-pressed="${c === active}">${{ USD: '$ USD', EUR: '€ EUR' }[c]}</button>`).join('');
+}
+
+function setCurrency(code) {
+  currency = code;
+  try {
+    localStorage.setItem(CURRENCY_KEY, code);
+  } catch (err) {
+    /* storage unavailable */
+  }
+  refreshPricing();
+  document.querySelector(`[data-currency="${code}"]`)?.focus();
 }
 
 function refreshPricing() {
@@ -857,6 +894,9 @@ function refreshPricing() {
   if (!s || !panel) return;
   document.querySelector('[data-pricing]').setAttribute('aria-expanded', String(pricingOpen));
   panel.hidden = !pricingOpen;
+  const switcher = document.getElementById('currency');
+  switcher.innerHTML = currencyButtonsHtml();
+  switcher.hidden = !switcher.innerHTML;
   panel.innerHTML = pricingOpen ? pricingPanelHtml(s) : '';
 }
 
@@ -875,8 +915,8 @@ function pricingPanelHtml(s) {
   if (isUnlinkedTwin(s)) {
     return '<p class="desc">Nothing drops this copy of the finish, so it can’t be unboxed or bought. The version that drops from cases has its own page.</p>';
   }
-  const options = PR.unboxOptions(s, data, skinById, prices);
-  const listing = PR.cheapestListing(s, prices);
+  const options = PR.unboxOptions(s, data, skinById, shownPrices());
+  const listing = PR.cheapestListing(s, shownPrices());
   return `${pricingVerdict(s, options[0], listing)}
     <div class="price-cols">
       <div><h3>Unbox it</h3>${unboxHtml(s, options)}</div>
@@ -924,7 +964,7 @@ function unboxHtml(s, options) {
 const VARIANT_LABELS = { normal: 'Normal', stattrak: 'StatTrak™', souvenir: 'Souvenir' };
 
 function steamPricesHtml(s, listing) {
-  const entries = prices.skins[s.id] || {};
+  const entries = shownPrices().skins[s.id] || {};
   const variants = PR.variantsOf(s);
   const wearNames = Object.fromEntries(data.wearTiers.map((t) => [t.code, t.name]));
   const cell = (variant, wear) => {
@@ -933,14 +973,14 @@ function steamPricesHtml(s, listing) {
     const days = PR.priceWindow(entry);
     const name = PR.marketName(s, variant, wearNames[wear]);
     const best = variant === 'normal' && listing && listing.wear === wear;
-    return `<td${best ? ' class="best"' : ''}><a href="${esc(PR.marketUrl(name))}" target="_blank" rel="noopener noreferrer" title="${esc(name)} on the Steam Market">${price == null ? '<span aria-label="No recent price">–</span>' : fmtMoney(price)}</a>${days > 7 ? ` <small title="No sales in the last 7 days, so this is the ${days}-day average">${days}d</small>` : ''}</td>`;
+    return `<td${best ? ' class="best"' : ''}><a href="${esc(PR.marketUrl(name))}" target="_blank" rel="noopener noreferrer" title="${esc(name)} on the Steam Market">${price == null ? '<span class="muted">View</span>' : fmtMoney(price)}</a>${days > 7 ? ` <small title="No sales in the last 7 days, so this is the ${days}-day average">${days}d</small>` : ''}</td>`;
   };
   const table = `<div class="price-table-wrap"><table class="price-table">
       <thead><tr><th scope="col">Wear</th>${variants.map((v) => `<th scope="col">${VARIANT_LABELS[v]}</th>`).join('')}</tr></thead>
       <tbody>${PR.wearsOf(s).map((w) => `<tr><th scope="row">${esc(wearNames[w] || 'Vanilla')}</th>${variants.map((v) => cell(v, w)).join('')}</tr>`).join('')}</tbody>
     </table></div>`;
-  const why = s.phase ? 'Click a wear to see its live listings.' : 'Very expensive skins are often sold elsewhere because Steam caps listing prices.';
-  const none = Object.keys(entries).length ? '' : `<p class="desc">There’s no recent Steam price for this skin. ${why}</p>`;
+  const why = s.phase ? '' : ' Very expensive skins are often sold elsewhere because Steam caps listing prices.';
+  const none = Object.keys(entries).length ? '' : `<p class="desc">There’s no recent Steam price for this skin.${why} “View” opens the live listings.</p>`;
   return none + table;
 }
 
@@ -949,6 +989,9 @@ function pricingNotes(s, hasCase) {
   const notes = [
     `Average Steam sale prices from the last day (or week, if few were sold), as of ${esc(fmtDate(prices.asOf.slice(0, 10)))}, via <a href="${esc(safeUrl(prices.source?.url))}" target="_blank" rel="noopener noreferrer">${esc(prices.source?.name)}</a>. Click a price for live listings.`,
     hasCase ? 'The unboxing average is for any wear, StatTrak™ included, and doesn’t subtract what your other drops are worth. It uses Valve’s published odds per rarity, split evenly between the skins of that rarity.' : '',
+    shownPrices().currency !== PR.CURRENCY
+      ? `Converted from US dollars at ${(prices.rates[currency]).toFixed(3)} ${currency} per dollar, so Steam may show slightly different amounts. The key is its in-game ${currency} price.`
+      : '',
     s.phase ? 'Steam sells all phases under one name, so these prices cover every phase. Rare phases cost far more.' : '',
   ].filter(Boolean);
   return `${age > STALE_DAYS ? `<p class="price-stale">These prices are ${Math.floor(age)} days old because the price source hasn’t updated.</p>` : ''}<p class="hint">${notes.join(' ')}</p>`;
@@ -1672,6 +1715,8 @@ function bindEvents() {
     if (e.target === dlg) return closeDetail();
     if (e.target.closest('[data-close]')) return closeDetail();
     if (e.target.closest('[data-pricing]')) return togglePricing();
+    const cur = e.target.closest('[data-currency]');
+    if (cur) return setCurrency(cur.dataset.currency);
     if (handleDetailLoadoutClick(e)) return;
     const nav = e.target.closest('[data-nav]');
     if (nav && nav.dataset.nav) return update({ skin: nav.dataset.nav });

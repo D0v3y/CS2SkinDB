@@ -28,6 +28,17 @@ export function parseMoney(text) {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
+// Keeps the exchange rates we can show, ignoring anything implausible. Falls
+// back to the last published rates.
+export function pickRates(raw, currencies, previous = {}) {
+  const out = {};
+  for (const c of currencies) {
+    const rate = [raw?.[c], previous?.[c]].find((r) => typeof r === 'number' && r > 0.5 && r < 2);
+    if (rate) out[c] = Math.round(rate * 1e5) / 1e5;
+  }
+  return out;
+}
+
 const CARRY_DAYS = 7;
 
 // Names Steam was never asked about come first, then the oldest answers.

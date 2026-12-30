@@ -60,7 +60,7 @@ Loadouts are saved in the browser's `localStorage`. They stay on that device and
 
 Every skin's detail view has a **Compare pricing** button that sets unboxing a skin against buying it:
 
-- **Unbox it:** the cheapest weapon case that contains the skin, the case price plus the key ($2.49), the chance of getting the skin, and the average cost to unbox one: `(case + key) / chance`.
+- **Unbox it:** the cheapest weapon case that contains the skin, the case price plus the key, the chance of getting the skin, and the average cost to unbox one: `(case + key) / chance`.
 - **Buy it on Steam:** the current Steam Market price for every wear, in normal, StatTrak™ and Souvenir versions, each linked to its live listings.
 
 How the numbers work:
@@ -69,7 +69,8 @@ How the numbers work:
 - **Average cost** is for any wear, StatTrak™ included. It doesn't subtract what the other drops would be worth.
 - **Doppler phases** share one name on Steam, so their price and chance cover all phases together.
 - **Skins outside weapon cases** (terminals, souvenir packages, map and Armory collections) only show Steam prices. Terminals and souvenir packages need no key and have no published odds.
-- **Steam prices** are average sale prices from the last day, or the last week when few were sold. A small `30d` or `90d` marks older averages. Prices are in US dollars.
+- **Steam prices** are average sale prices from the last day, or the last week when few were sold. A small `30d` or `90d` marks older averages.
+- **Currency:** a switch shows everything in US dollars or euros, and your choice is remembered. Euro amounts are converted at the current exchange rate, so Steam may show slightly different ones. The key uses its actual in-game price in each currency ($2.49 / €2.35).
 
 ## Running locally
 

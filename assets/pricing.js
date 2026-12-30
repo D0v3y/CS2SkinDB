@@ -2,10 +2,13 @@
 // and the average cost of unboxing a skin. Pure functions, shared by the site,
 // scripts/build-prices.mjs and the tests.
 
+// Prices are stored in US dollars; other currencies are converted for display.
 export const CURRENCY = 'USD';
 
-// Every weapon case key costs the same in the in-game store.
-export const KEY_PRICE = 2.49;
+// Every weapon case key costs the same in the in-game store. Valve sets this
+// price per currency, so it is listed here instead of converted.
+export const KEY_PRICES = { USD: 2.49, EUR: 2.35 };
+export const CURRENCIES = Object.keys(KEY_PRICES);
 
 // Valve's published odds per rarity tier for weapon cases.
 export const TIER_ODDS = {
@@ -67,7 +70,8 @@ export function dropChance(skin, crate, skinById) {
 
 // Every priced weapon case with this skin, cheapest case first. averageCost is
 // what it takes on average to unbox one: (case + key) / chance.
-export function unboxOptions(skin, data, skinById, prices, keyPrice = KEY_PRICE) {
+export function unboxOptions(skin, data, skinById, prices) {
+  const keyPrice = KEY_PRICES[prices?.currency] ?? KEY_PRICES[CURRENCY];
   return skin.crates
     .map((id) => {
       const crate = data.crates[id];
@@ -96,6 +100,23 @@ export function noCaseReason(skin, data) {
 // sold) or [price, days] when there were no sales that recently.
 export const priceValue = (entry) => (Array.isArray(entry) ? entry[0] : typeof entry === 'number' ? entry : null);
 export const priceWindow = (entry) => (Array.isArray(entry) ? entry[1] : typeof entry === 'number' ? 7 : null);
+
+// Currencies this price file can be shown in.
+export const availableCurrencies = (prices) => CURRENCIES.filter((c) => c === CURRENCY || prices?.rates?.[c] > 0);
+
+// The same price file with every amount in another currency.
+export function inCurrency(prices, currency) {
+  if (currency === CURRENCY || !availableCurrencies(prices).includes(currency)) return prices;
+  const rate = prices.rates[currency];
+  const convert = (entry) => (Array.isArray(entry) ? [entry[0] * rate, entry[1]] : entry * rate);
+  const mapValues = (obj, fn) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, fn(v)]));
+  return {
+    ...prices,
+    currency,
+    crates: mapValues(prices.crates, convert),
+    skins: mapValues(prices.skins, (variants) => mapValues(variants, (wears) => mapValues(wears, convert))),
+  };
+}
 
 // The cheapest way to buy the skin outright (normal version, any wear).
 export function cheapestListing(skin, prices) {
